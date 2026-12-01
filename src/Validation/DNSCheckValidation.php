@@ -122,17 +122,47 @@ class DNSCheckValidation implements EmailValidation
         $host = rtrim(idn_to_ascii($host, IDNA_DEFAULT, $variant), '.');
 
         $hostParts = explode('.', $host);
-        $host = array_pop($hostParts);
 
-        while (count($hostParts) > 0) {
-            $host = array_pop($hostParts) . '.' . $host;
+        // Check the recipient's own domain first. Its parents are only
+        // consulted when it has no records of its own: once a name answers,
+        // its records decide. Checking a parent first let the parent's MX
+        // accept an address whose own domain publishes a Null MX (RFC 7505).
+        $ownError = null;
 
-            if ($this->validateDnsRecords($host)) {
+        while (count($hostParts) > 1) {
+            if ($this->validateDnsRecords(implode('.', $hostParts))) {
+                $this->error = null;
                 return true;
             }
+
+            $ownError = $ownError ?? $this->error;
+
+            if (!$this->hasNoRecords()) {
+                break;
+            }
+
+            array_shift($hostParts);
         }
 
+        // Report what was wrong with the recipient's own domain, not with
+        // whichever parent happened to be checked last.
+        $this->error = $ownError;
+
         return false;
+    }
+
+    /**
+     * Whether the last lookup found nothing to judge, so a parent may be asked.
+     */
+    private function hasNoRecords(): bool
+    {
+        if ($this->error === null) {
+            return false;
+        }
+
+        $reason = $this->error->reason();
+
+        return $reason instanceof ReasonNoDNSRecord || $reason instanceof UnableToGetDNSRecord;
     }
 
 
