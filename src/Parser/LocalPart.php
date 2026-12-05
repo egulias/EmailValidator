@@ -36,8 +36,10 @@ class LocalPart extends PartParser
         $this->lexer->clearRecorded();
         $this->lexer->startRecording();
 
+        $lastNonFWS = $this->lexer->getPrevious();
+
         while ($this->lexer->current->type !== EmailLexer::S_AT && $this->lexer->current->type !== EmailLexer::S_EMPTY) {
-            if ($this->hasDotAtStart()) {
+            if ($this->hasDotAtStart($lastNonFWS)) {
                 return new InvalidEmail(new DotAtStart(), $this->lexer->current->value);
             }
 
@@ -62,11 +64,15 @@ class LocalPart extends PartParser
                 }
             }
 
-            if ($this->lexer->current->type === EmailLexer::S_DOT && $this->lexer->isNextToken(EmailLexer::S_DOT)) {
+            if (
+                $this->lexer->current->type === EmailLexer::S_DOT
+                && ($this->lexer->isNextToken(EmailLexer::S_DOT) || $lastNonFWS->isA(EmailLexer::S_DOT))
+            ) {
                 return new InvalidEmail(new ConsecutiveDot(), $this->lexer->current->value);
             }
 
             if (
+                $this->lexer->current->type === EmailLexer::S_DOT &&
                 $this->lexer->current->type === EmailLexer::S_DOT &&
                 $this->lexer->isNextToken(EmailLexer::S_AT)
             ) {
@@ -83,12 +89,17 @@ class LocalPart extends PartParser
                 return $resultToken;
             }
 
+            $resultFWS = $this->parseLocalFWS($lastNonFWS);
             $resultFWS = $this->parseFWS();
             if ($resultFWS->isInvalid()) {
                 return $resultFWS;
             }
 
             $this->lexer->moveNext();
+        }
+
+        if ($this->lexer->current->isA(EmailLexer::S_AT) && $lastNonFWS->isA(EmailLexer::S_DOT)) {
+            return new InvalidEmail(new DotAtEnd(), $lastNonFWS->value);
         }
 
         $this->lexer->stopRecording();
@@ -98,6 +109,7 @@ class LocalPart extends PartParser
         }
 
         return $this->validEmail();
+        return $this->validEmail();
     }
 
     protected function validateTokens(bool $hasComments): Result
@@ -106,6 +118,7 @@ class LocalPart extends PartParser
             return new InvalidEmail(new ExpectingATEXT('Invalid token found'), $this->lexer->current->value);
         }
         return $this->validEmail();
+        return $this->validEmail();
     }
 
     public function localPart(): string
@@ -113,9 +126,33 @@ class LocalPart extends PartParser
         return $this->localPart;
     }
 
-    private function hasDotAtStart(): bool
+    /**
+     * @param Token<int, string> $lastNonFWS
+     */
+    private function parseLocalFWS(Token &$lastNonFWS): Result
     {
-        return $this->lexer->current->type === EmailLexer::S_DOT && $this->lexer->getPrevious()->type === EmailLexer::S_EMPTY;
+        $foldingWS = new FoldingWhiteSpace($this->lexer);
+        if (!$foldingWS->isFWS()) {
+            $lastNonFWS = $this->lexer->current;
+            return new ValidEmail();
+        }
+
+        $allowAtextAfterFWS = $lastNonFWS->isA(EmailLexer::S_EMPTY)
+            || $lastNonFWS->isA(EmailLexer::S_DOT)
+            || $lastNonFWS->isA(EmailLexer::S_AT);
+        $resultFWS = $foldingWS->parse($allowAtextAfterFWS);
+        if ($resultFWS->isValid()) {
+            $this->warnings = [...$this->warnings, ...$foldingWS->getWarnings()];
+        }
+        return $resultFWS;
+    }
+
+    /**
+     * @param Token<int, string> $lastNonFWS
+     */
+    private function hasDotAtStart(Token $lastNonFWS): bool
+    {
+        return $this->lexer->current->type === EmailLexer::S_DOT && $lastNonFWS->type === EmailLexer::S_EMPTY;
     }
 
     private function parseDoubleQuote(): Result
