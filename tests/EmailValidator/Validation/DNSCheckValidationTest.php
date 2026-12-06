@@ -151,4 +151,26 @@ class DNSCheckValidationTest extends TestCase
         $validation->isValid('example@invalid.example.com', new EmailLexer());
         $this->assertEquals($expectedError, $validation->getError());
     }
+
+    public function testNullMxRecordNextToOtherMxRecords()
+    {
+        $wrapper = new class extends DNSGetRecordWrapper {
+            public function getRecords(string $host, int $type): DNSRecords
+            {
+                if ($type === DNS_AAAA) {
+                    return new DNSRecords([]);
+                }
+
+                return new DNSRecords([
+                    ['host' => $host, 'class' => 'IN', 'ttl' => 752, 'type' => 'MX', 'pri' => 10, 'target' => 'mail.example.net'],
+                    ['host' => $host, 'class' => 'IN', 'ttl' => 752, 'type' => 'MX', 'pri' => 10, 'target' => ''],
+                ]);
+            }
+        };
+
+        $validation = new DNSCheckValidation($wrapper);
+
+        $this->assertTrue($validation->isValid('example@example.net', new EmailLexer()));
+        $this->assertNull($validation->getError());
+    }
 }
