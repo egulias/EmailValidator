@@ -123,6 +123,8 @@ class RFCValidationTest extends TestCase
     public static function getInvalidEmails()
     {
         return [
+            ["exa\0mple@example.com"],
+            ["\0@example.com"],
             ['user  name@example.com'],
             ['user   name@example.com'],
             ['example.@example.co.uk'],
