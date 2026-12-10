@@ -166,6 +166,17 @@ class DomainPart extends PartParser
         $hasComments = false;
         $domain = '';
         do {
+            // Fast path: a plain atom only extends the label and the domain
+            if ($this->lexer->current->type === EmailLexer::GENERIC) {
+                $labelCheck = $this->checkLabelLength();
+                if ($labelCheck->isInvalid()) {
+                    return $labelCheck;
+                }
+                $domain .= $this->lexer->current->value;
+                $this->lexer->moveNext();
+                continue;
+            }
+
             $prev = $this->lexer->getPrevious();
 
             $notAllowedChars = $this->checkNotAllowedChars($this->lexer->current);
