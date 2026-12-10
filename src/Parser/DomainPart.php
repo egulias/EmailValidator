@@ -318,7 +318,13 @@ class DomainPart extends PartParser
             }
             $this->label = '';
         }
-        $this->label .= $this->lexer->current->value;
+
+        // The dot is a label separator, not part of the following label, so it
+        // must not be accumulated. Otherwise every label after the first one
+        // carried a leading dot and a 63-character label was measured as 64.
+        if ($this->lexer->current->type !== EmailLexer::S_DOT) {
+            $this->label .= $this->lexer->current->value;
+        }
         return $this->validEmail();
     }
 
