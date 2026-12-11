@@ -62,7 +62,7 @@ class FoldingWhiteSpace extends PartParser
         }
 
         if (
-            $this->lexer->isNextToken(EmailLexer::GENERIC)
+            $this->lexer->isNextTokenAny([EmailLexer::GENERIC, EmailLexer::S_HYPHEN])
             && !$previous->isA(EmailLexer::S_AT)
             && !$this->allowAtextAfterFWS
         ) {

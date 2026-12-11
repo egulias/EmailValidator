@@ -10,10 +10,7 @@ use Egulias\EmailValidator\Result\Reason\ExpectingATEXT;
 
 class IDRightPart extends DomainPart
 {
-    protected function allowsFWS(): bool
-    {
-        return false;
-    }
+    protected bool $allowsFWS = false;
 
     protected function validateTokens(bool $hasComments): Result
     {
