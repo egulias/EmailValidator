@@ -168,9 +168,18 @@ class EmailLexerTest extends TestCase
             array('user123', EmailLexer::GENERIC),
             array('', EmailLexer::S_EMPTY),
             array(chr(31), EmailLexer::INVALID),
+            array("\u{00A0}", EmailLexer::INVALID),
+            array("\u{3000}", EmailLexer::INVALID),
             array(chr(226), EmailLexer::GENERIC),
             array(chr(0), EmailLexer::C_NUL)
         );
+    }
+
+    public function testLexerFlagsUnicodeWhitespaceAsInvalidToken()
+    {
+        $lexer = new EmailLexer();
+        $lexer->setInput("a\u{00A0}b");
+        $this->assertTrue($lexer->hasInvalidTokens());
     }
 
     public function testRecordIsOffAtStart()

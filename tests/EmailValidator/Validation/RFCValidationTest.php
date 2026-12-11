@@ -154,6 +154,17 @@ class RFCValidationTest extends TestCase
             ['example@-invalid.com'],
             ['0'],
             [0],
+            ["user\u{00A0}name@example.com"],
+            ["\u{00A0}user@example.com"],
+            ["user\u{00A0}@example.com"],
+            ["user@\u{00A0}example.com"],
+            ["user@exam\u{00A0}ple.com"],
+            ["user@example.com\u{00A0}"],
+            ["\"user\u{00A0}name\"@example.com"],
+            ["user\u{2003}name@example.com"],
+            ["user\u{202F}name@example.com"],
+            ["user\u{3000}name@example.com"],
+            ["user\u{2028}name@example.com"],
         ];
     }
 
@@ -187,6 +198,7 @@ class RFCValidationTest extends TestCase
             [new InvalidEmail(new AtextAfterCFWS(), "\n"), "exampl\ne@example.co.uk"],
             [new InvalidEmail(new AtextAfterCFWS(), "\t"), "exampl\te@example.co.uk"],
             [new InvalidEmail(new CRNoLF(), "\r"), "exam\rple@example.co.uk"],
+            [new InvalidEmail(new ExpectingATEXT('Invalid tokens found'), ''), "exam\u{00A0}ple@example.co.uk"],
         ];
     }
 }
