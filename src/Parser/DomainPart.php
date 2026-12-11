@@ -5,6 +5,7 @@ namespace Egulias\EmailValidator\Parser;
 use Doctrine\Common\Lexer\Token;
 use Egulias\EmailValidator\EmailLexer;
 use Egulias\EmailValidator\Warning\TLD;
+use Egulias\EmailValidator\Warning\Warning;
 use Egulias\EmailValidator\Result\Result;
 use Egulias\EmailValidator\Result\InvalidEmail;
 use Egulias\EmailValidator\Result\Reason\DotAtEnd;
@@ -15,7 +16,9 @@ use Egulias\EmailValidator\Result\Reason\LabelTooLong;
 use Egulias\EmailValidator\Result\Reason\NoDomainPart;
 use Egulias\EmailValidator\Result\Reason\ConsecutiveAt;
 use Egulias\EmailValidator\Result\Reason\DomainTooLong;
+use Egulias\EmailValidator\Result\Reason\AtextAfterCFWS;
 use Egulias\EmailValidator\Result\Reason\CharNotAllowed;
+use Egulias\EmailValidator\Result\Reason\ConsecutiveDot;
 use Egulias\EmailValidator\Result\Reason\DomainHyphened;
 use Egulias\EmailValidator\Result\Reason\ExpectingATEXT;
 use Egulias\EmailValidator\Parser\CommentStrategy\DomainComment;
@@ -36,12 +39,18 @@ class DomainPart extends PartParser
         EmailLexer::GENERIC => true,
         EmailLexer::S_HYPHEN => true,
         EmailLexer::S_DOT => true,
+        EmailLexer::S_SP => true,
+        EmailLexer::S_HTAB => true,
+        EmailLexer::CRLF => true,
     ];
 
     private const VALID_DOMAIN_TOKENS_WITH_COMMENTS = [
         EmailLexer::GENERIC => true,
         EmailLexer::S_HYPHEN => true,
         EmailLexer::S_DOT => true,
+        EmailLexer::S_SP => true,
+        EmailLexer::S_HTAB => true,
+        EmailLexer::CRLF => true,
         EmailLexer::S_OPENPARENTHESIS => true,
         EmailLexer::S_CLOSEPARENTHESIS => true,
     ];
@@ -56,8 +65,14 @@ class DomainPart extends PartParser
      */
     protected $label = '';
 
+    /**
+     * @var Token<int, string>|null
+     */
+    private ?Token $lastNonFWS = null;
+
     public function parse(): Result
     {
+        $this->lastNonFWS = null;
         $this->lexer->clearRecorded();
         $this->lexer->startRecording();
 
@@ -93,9 +108,17 @@ class DomainPart extends PartParser
         return $this->validEmail();
     }
 
+    protected function allowsFWS(): bool
+    {
+        return true;
+    }
+
     private function checkEndOfDomain(): Result
     {
-        $prev = $this->lexer->getPrevious();
+        $prev = $this->lastNonFWS ?? $this->lexer->getPrevious();
+        if ($prev->type === EmailLexer::S_AT) {
+            return new InvalidEmail(new NoDomainPart(), $this->lexer->current->value);
+        }
         if ($prev->type === EmailLexer::S_DOT) {
             return new InvalidEmail(new DotAtEnd(), $this->lexer->current->value);
         }
@@ -129,11 +152,7 @@ class DomainPart extends PartParser
 
     private function checkEmptyDomain(): Result
     {
-        $thereIsNoDomain = $this->lexer->current->type === EmailLexer::S_EMPTY ||
-            ($this->lexer->current->type === EmailLexer::S_SP &&
-                !$this->lexer->isNextToken(EmailLexer::GENERIC));
-
-        if ($thereIsNoDomain) {
+        if ($this->lexer->current->type === EmailLexer::S_EMPTY) {
             return new InvalidEmail(new NoDomainPart(), $this->lexer->current->value);
         }
 
@@ -155,7 +174,7 @@ class DomainPart extends PartParser
     {
         $commentParser = new Comment($this->lexer, new DomainComment());
         $result = $commentParser->parse();
-        $this->warnings = [...$this->warnings, ...$commentParser->getWarnings()];
+        $this->addWarnings($commentParser->getWarnings());
 
         return $result;
     }
@@ -165,12 +184,28 @@ class DomainPart extends PartParser
         $tldMissing = true;
         $hasComments = false;
         $domain = '';
+        $lastNonFWS = $this->lexer->getPrevious();
         do {
             $prev = $this->lexer->getPrevious();
 
             $notAllowedChars = $this->checkNotAllowedChars($this->lexer->current);
             if ($notAllowedChars->isInvalid()) {
                 return $notAllowedChars;
+            }
+
+            if ($lastNonFWS->type === EmailLexer::S_AT) {
+                $invalidTokens = $this->checkInvalidTokensAfterAT();
+                if ($invalidTokens->isInvalid()) {
+                    return $invalidTokens;
+                }
+
+                if ($this->lexer->current->type === EmailLexer::S_AT) {
+                    return new InvalidEmail(new ConsecutiveAt(), $this->lexer->current->value);
+                }
+
+                if ($this->lexer->current->type === EmailLexer::S_OPENPARENTHESIS) {
+                    $this->warnings[DeprecatedComment::CODE] = new DeprecatedComment();
+                }
             }
 
             if (
@@ -191,7 +226,36 @@ class DomainPart extends PartParser
                 return $dotsResult;
             }
 
+            if ($this->lexer->current->type === EmailLexer::S_DOT && $lastNonFWS->type === EmailLexer::S_DOT) {
+                return new InvalidEmail(new ConsecutiveDot(), $this->lexer->current->value);
+            }
+
+            if ($this->lexer->current->type === EmailLexer::S_DOT && $lastNonFWS->type === EmailLexer::S_HYPHEN) {
+                return new InvalidEmail(new DomainHyphened('Hypen found near DOT'), $lastNonFWS->value);
+            }
+
+            if (
+                $this->lexer->current->type === EmailLexer::S_HYPHEN
+                && $lastNonFWS->type === EmailLexer::S_DOT
+                && FoldingWhiteSpace::isFWSType($prev->type)
+            ) {
+                return new InvalidEmail(new DomainHyphened('Hypen found near DOT'), $this->lexer->current->value);
+            }
+
+            if (
+                $this->lexer->current->type === EmailLexer::S_HYPHEN
+                && FoldingWhiteSpace::isFWSType($prev->type)
+                && $lastNonFWS->type !== EmailLexer::S_AT
+                && $lastNonFWS->type !== EmailLexer::S_DOT
+            ) {
+                return new InvalidEmail(new AtextAfterCFWS(), $prev->value);
+            }
+
             if ($this->lexer->current->type === EmailLexer::S_OPENBRACKET) {
+                if ($lastNonFWS->type !== EmailLexer::S_AT) {
+                    return new InvalidEmail(new ExpectingATEXT('OPENBRACKET not after AT'), $this->lexer->current->value);
+                }
+
                 $literalResult = $this->parseDomainLiteral();
 
                 $this->addTLDWarnings($tldMissing);
@@ -199,7 +263,18 @@ class DomainPart extends PartParser
                     return $literalResult;
                 }
 
+                $this->lastNonFWS = $this->lexer->current;
                 $this->lexer->moveNext();
+                if ($this->allowsFWS()) {
+                    while (FoldingWhiteSpace::isFWSType($this->lexer->current->type)) {
+                        $fwsResult = $this->parseDomainFWS(false);
+                        if ($fwsResult->isInvalid()) {
+                            return $fwsResult;
+                        }
+                        $this->lexer->moveNext();
+                    }
+                }
+
                 if (!$this->lexer->current->isA(EmailLexer::S_EMPTY)) {
                     return new InvalidEmail(
                         new ExpectingATEXT('Unexpected data after domain literal'),
@@ -215,14 +290,19 @@ class DomainPart extends PartParser
                 return $labelCheck;
             }
 
-            $FwsResult = $this->parseFWS();
+            $allowAtextAfterFWS = $this->allowsFWS()
+                && ($lastNonFWS->type === EmailLexer::S_AT || $lastNonFWS->type === EmailLexer::S_DOT);
+            $FwsResult = $this->parseDomainFWS($allowAtextAfterFWS);
             if ($FwsResult->isInvalid()) {
                 return $FwsResult;
             }
 
             $domain .= $this->lexer->current->value;
 
-            if ($this->lexer->current->type === EmailLexer::S_DOT && $this->lexer->isNextToken(EmailLexer::GENERIC)) {
+            if (
+                ($this->lexer->current->type === EmailLexer::S_DOT && $this->lexer->isNextToken(EmailLexer::GENERIC))
+                || ($lastNonFWS->type === EmailLexer::S_DOT && $this->lexer->current->type === EmailLexer::GENERIC)
+            ) {
                 $tldMissing = false;
             }
 
@@ -230,8 +310,18 @@ class DomainPart extends PartParser
             if ($exceptionsResult->isInvalid()) {
                 return $exceptionsResult;
             }
+
+            if (
+                !FoldingWhiteSpace::isFWSType($this->lexer->current->type)
+                && $this->lexer->current->type !== EmailLexer::S_CLOSEPARENTHESIS
+            ) {
+                $lastNonFWS = $this->lexer->current;
+            }
+
             $this->lexer->moveNext();
         } while ($this->lexer->current->type !== EmailLexer::S_EMPTY);
+
+        $this->lastNonFWS = $lastNonFWS;
 
         $labelCheck = $this->checkLabelLength(true);
         if ($labelCheck->isInvalid()) {
@@ -241,6 +331,31 @@ class DomainPart extends PartParser
 
         $this->domainPart = $domain;
         return $this->validEmail();
+    }
+
+    private function parseDomainFWS(bool $allowAtextAfterFWS): Result
+    {
+        if (!FoldingWhiteSpace::isFWSType($this->lexer->current->type)) {
+            return $this->validEmail();
+        }
+
+        $foldingWS = new FoldingWhiteSpace($this->lexer, $allowAtextAfterFWS);
+        $resultFWS = $foldingWS->parse();
+        if ($resultFWS->isValid()) {
+            $this->addWarnings($foldingWS->getWarnings());
+        }
+
+        return $resultFWS;
+    }
+
+    /**
+     * @param Warning[] $warnings
+     */
+    private function addWarnings(array $warnings): void
+    {
+        foreach ($warnings as $warning) {
+            $this->warnings[(int) $warning::CODE] = $warning;
+        }
     }
 
      /**
@@ -269,7 +384,7 @@ class DomainPart extends PartParser
 
         $domainLiteralParser = new DomainLiteralParser($this->lexer);
         $result = $domainLiteralParser->parse();
-        $this->warnings = [...$this->warnings, ...$domainLiteralParser->getWarnings()];
+        $this->addWarnings($domainLiteralParser->getWarnings());
         return $result;
     }
 
@@ -317,8 +432,12 @@ class DomainPart extends PartParser
                 return new InvalidEmail(new LabelTooLong(), $this->lexer->current->value);
             }
             $this->label = '';
+        } elseif (
+            !FoldingWhiteSpace::isFWSType($this->lexer->current->type)
+            && $this->lexer->current->type !== EmailLexer::S_CLOSEPARENTHESIS
+        ) {
+            $this->label .= $this->lexer->current->value;
         }
-        $this->label .= $this->lexer->current->value;
         return $this->validEmail();
     }
 

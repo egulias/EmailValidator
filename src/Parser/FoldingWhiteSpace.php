@@ -31,6 +31,14 @@ class FoldingWhiteSpace extends PartParser
         EmailLexer::CRLF => true,
     ];
 
+    private bool $allowAtextAfterFWS;
+
+    public function __construct(EmailLexer $lexer, bool $allowAtextAfterFWS = false)
+    {
+        parent::__construct($lexer);
+        $this->allowAtextAfterFWS = $allowAtextAfterFWS;
+    }
+
     public static function isFWSType(?int $type): bool
     {
         return isset(self::FWS_TYPES_MAP[$type]);
@@ -53,7 +61,11 @@ class FoldingWhiteSpace extends PartParser
             return new InvalidEmail(new CRNoLF(), $this->lexer->current->value);
         }
 
-        if ($this->lexer->isNextToken(EmailLexer::GENERIC) && !$previous->isA(EmailLexer::S_AT)) {
+        if (
+            $this->lexer->isNextToken(EmailLexer::GENERIC)
+            && !$previous->isA(EmailLexer::S_AT)
+            && !$this->allowAtextAfterFWS
+        ) {
             return new InvalidEmail(new AtextAfterCFWS(), $this->lexer->current->value);
         }
 

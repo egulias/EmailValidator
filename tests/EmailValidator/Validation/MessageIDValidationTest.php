@@ -25,6 +25,7 @@ class MessageIDValidationTest extends TestCase
             ['a@b.c+&%$.d'],
             ['a.b+&%$.c@d'],
             ['a@ä'],
+            ['a@b.-c'],
         ];
     }
 
@@ -58,7 +59,14 @@ class MessageIDValidationTest extends TestCase
              * side.
              */
             ['example(comment)@example.com'],
-            ["\r\nFWS@example.com"]
+            ["\r\nFWS@example.com"],
+            ['example@iana. com'],
+            ['example@  iana.com'],
+            ["example@\r\n iana.com"],
+            ['example@ iana .com'],
+            ['example@ [127.0.0.1]'],
+            ['example@[127.0.0.1] '],
+            ['example@iana.com '],
         ];
     }
 

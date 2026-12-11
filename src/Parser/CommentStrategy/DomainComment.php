@@ -12,7 +12,7 @@ class DomainComment implements CommentStrategy
 {
     public function exitCondition(EmailLexer $lexer, int $openedParenthesis): bool
     {
-        return !($openedParenthesis === 0 && $lexer->isNextToken(EmailLexer::S_DOT));
+        return !($openedParenthesis === 0 && !$lexer->isNextToken(EmailLexer::S_CLOSEPARENTHESIS));
     }
 
     public function endOfLoopValidations(EmailLexer $lexer): Result

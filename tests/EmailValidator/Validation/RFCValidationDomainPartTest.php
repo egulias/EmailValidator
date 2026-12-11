@@ -5,7 +5,12 @@ namespace Egulias\EmailValidator\Tests\EmailValidator\Validation;
 use PHPUnit\Framework\TestCase;
 use Egulias\EmailValidator\EmailLexer;
 use Egulias\EmailValidator\Warning\TLD;
+use Egulias\EmailValidator\Warning\Warning;
 use Egulias\EmailValidator\Warning\Comment;
+use Egulias\EmailValidator\Warning\CFWSNearAt;
+use Egulias\EmailValidator\Warning\CFWSWithFWS;
+use Egulias\EmailValidator\Result\Reason\AtextAfterCFWS;
+use Egulias\EmailValidator\Result\Reason\CRLFX2;
 use Egulias\EmailValidator\Result\InvalidEmail;
 use Egulias\EmailValidator\Warning\IPV6BadChar;
 use Egulias\EmailValidator\Result\Reason\CRNoLF;
@@ -27,6 +32,7 @@ use Egulias\EmailValidator\Result\Reason\ConsecutiveAt;
 use Egulias\EmailValidator\Result\Reason\ConsecutiveDot;
 use Egulias\EmailValidator\Result\Reason\DomainHyphened;
 use Egulias\EmailValidator\Result\Reason\ExpectingATEXT;
+use Egulias\EmailValidator\Result\Reason\ExpectingCTEXT;
 use Egulias\EmailValidator\Result\Reason\ExpectingDTEXT;
 use Egulias\EmailValidator\Result\Reason\UnOpenedComment;
 
@@ -105,8 +111,6 @@ class RFCValidationDomainPartTest extends TestCase
                 . "From: ceo@victim.test\r\nTo: attacker@evil.test\r\n\r\n"
                 . "body written by the attacker\r\n.\r\nNOOP"
             ],
-            ['username@ example . com'],
-            ['username@ example.com'],
             ['example@(fake].com'],
             ['example@(fake.com'],
             ['username@example,com'],
@@ -129,7 +133,6 @@ class RFCValidationDomainPartTest extends TestCase
             ['invalidipv4@[127.\0.0.0]'],
             ['test@example.com []'],
             ['test@example.com. []'],
-            ['test@test. example.com'],
             ['example@toolonglocalparttoolonglocalparttoolonglocalparttoolonglocalparttoolonglocalparttoolonglocal'.
             'parttoolonglocalparttoolonglocalparttoolonglocalparttoolonglocalparttoolonglocalparttoolonglocalpart'.
             'toolonglocalparttoolonglocalparttoolonglocalparttoolonglocalpar'],
@@ -191,6 +194,37 @@ class RFCValidationDomainPartTest extends TestCase
             [new InvalidEmail(new LabelTooLong(), "."), sprintf('example@%s.com', str_repeat('ъ', 64))],
             [new InvalidEmail(new LabelTooLong(), "."), sprintf('example@%s.com', str_repeat('a4t', 22))],
             [new InvalidEmail(new LabelTooLong(), ""), sprintf('example@%s', str_repeat('a4t', 22))],
+            [new InvalidEmail(new LabelTooLong(), "."), sprintf('example@ %s .com', str_repeat('a', 64))],
+            [new InvalidEmail(new LabelTooLong(), "."), sprintf('example@a. %s .com', str_repeat('b', 64))],
+            [new InvalidEmail(new AtextAfterCFWS(), ' '), 'test@example.com test'],
+            [new InvalidEmail(new AtextAfterCFWS(), ' '), 'test@ex ample.com'],
+            [new InvalidEmail(new AtextAfterCFWS(), ' '), "test@ex\r\n ample.com"],
+            [new InvalidEmail(new AtextAfterCFWS(), ' '), 'test@example -com'],
+            [new InvalidEmail(new DotAtStart(), '.'), 'test@ .com'],
+            [new InvalidEmail(new DomainHyphened('After AT'), '-'), 'test@ -example.com'],
+            [new InvalidEmail(new DotAtEnd(), ''), 'test@example .'],
+            [new InvalidEmail(new DotAtEnd(), ''), 'test@example. '],
+            [new InvalidEmail(new ConsecutiveDot(), '.'), 'test@example . .com'],
+            [new InvalidEmail(new DomainHyphened('Hypen found near DOT'), '-'), 'test@example- .com'],
+            [new InvalidEmail(new DomainHyphened('Hypen found near DOT'), '-'), 'test@example. -com'],
+            [new InvalidEmail(new DomainHyphened('Hypen found at the end of the domain'), '-'), 'test@example- '],
+            [new InvalidEmail(new NoDomainPart(), ''), 'test@   '],
+            [new InvalidEmail(new NoDomainPart(), ''), "test@\t"],
+            [new InvalidEmail(new NoDomainPart(), ''), "test@\r\n "],
+            [new InvalidEmail(new ConsecutiveAt(), '@'), 'test@ @iana.com'],
+            [new InvalidEmail(new CRLFX2(), "\r\n"), "test@iana.org\r\n"],
+            [new InvalidEmail(new CRLFX2(), "\r\n"), "test@iana.org\r\n\r\n "],
+            [new InvalidEmail(new ExpectingCTEXT(), "\n"), "test@iana.org\n"],
+            [new InvalidEmail(new CRNoLF(), "\r"), "test@iana.org\r"],
+            [new InvalidEmail(new ExpectingCTEXT(), "\n"), "test@iana\n .com"],
+            [new InvalidEmail(new DotAtStart(), '.'), 'test@ (comment).com'],
+            [new InvalidEmail(new ConsecutiveDot(), '.'), 'test@example. (comment).com'],
+            [new InvalidEmail(new DomainHyphened('Hypen found near DOT'), '-'), 'test@example- (comment).com'],
+            [new InvalidEmail(new ExpectingATEXT('DOT not found near CLOSEPARENTHESIS'), ')'), 'test@example(comment) @@@ .com'],
+            [new InvalidEmail(new ExpectingATEXT('DOT not found near CLOSEPARENTHESIS'), ')'), "test@example(comment)\r\nRCPT TO:<x@y.z>\r\n .com"],
+            [new InvalidEmail(new AtextAfterCFWS(), ' '), 'test@[127.0.0.1] X'],
+            [new InvalidEmail(new ExpectingCTEXT(), "\n"), "test@[127.0.0.1]\n"],
+            [new InvalidEmail(new CRNoLF(), "]"), "test@[127.0.0.1]\r"],
         ];
     }
 
@@ -201,23 +235,45 @@ class RFCValidationDomainPartTest extends TestCase
     {
         $this->assertTrue($this->validator->isValid($email, $this->lexer));
         $warnings = $this->validator->getWarnings();
+        $actualWarningCodes = array_map(
+            static fn (Warning $warning): int => $warning::CODE,
+            $warnings
+        );
         $this->assertCount(
             count($expectedWarnings), $warnings,
             "Expected: " . implode(",", $expectedWarnings) . " and got: " . PHP_EOL . implode(PHP_EOL, $warnings)
         );
-
-        foreach ($warnings as $warning) {
-            $this->assertArrayHasKey($warning->code(), $expectedWarnings);
-        }
+        $this->assertEqualsCanonicalizing($expectedWarnings, $actualWarningCodes);
     }
 
     public static function getValidEmailsWithWarnings()
     {
         return [
-            //Check if this is actually possible
-            //[[CFWSNearAt::CODE], 'example@ invalid.example.com'],
+            [[CFWSNearAt::CODE], 'example@ invalid.example.com'],
+            [[CFWSNearAt::CODE], 'username@ example.com'],
+            [[CFWSNearAt::CODE, CFWSWithFWS::CODE], 'test@ iana .com'],
+            [[CFWSNearAt::CODE, CFWSWithFWS::CODE], 'username@ example . com'],
+            [[CFWSWithFWS::CODE], 'test@test. example.com'],
+            [[CFWSWithFWS::CODE], 'test@iana .com'],
+            [[CFWSWithFWS::CODE], 'test@iana. com'],
+            [[CFWSWithFWS::CODE], 'test@iana.org '],
+            [[CFWSWithFWS::CODE], "test@iana.org\t"],
+            [[CFWSWithFWS::CODE], "test@iana.org\r\n "],
+            [[CFWSNearAt::CODE, TLD::CODE], 'test@ iana'],
+            [[CFWSNearAt::CODE, CFWSWithFWS::CODE], 'test@  iana.com'],
+            [[CFWSNearAt::CODE], "test@\tiana.com"],
+            [[CFWSNearAt::CODE, CFWSWithFWS::CODE], "test@\r\n iana.com"],
+            [[CFWSWithFWS::CODE], "test@iana\r\n .com"],
+            [[CFWSWithFWS::CODE], "test@iana.\r\n com"],
+            [[CFWSNearAt::CODE, CFWSWithFWS::CODE], sprintf('example@ %s .com', str_repeat('a', 63))],
+            [[CFWSWithFWS::CODE], sprintf('example@a. %s .com', str_repeat('b', 63))],
+            [[CFWSWithFWS::CODE, Comment::CODE], 'example@a . b(comment). c'],
             [[Comment::CODE], 'example@invalid.example(examplecomment).com'],
             [[AddressLiteral::CODE, TLD::CODE], 'example@[127.0.0.1]'],
+            [[CFWSNearAt::CODE, AddressLiteral::CODE, TLD::CODE], 'test@ [127.0.0.1]'],
+            [[AddressLiteral::CODE, TLD::CODE, CFWSWithFWS::CODE], 'test@[127.0.0.1] '],
+            [[AddressLiteral::CODE, TLD::CODE, CFWSWithFWS::CODE], "test@[127.0.0.1]\r\n "],
+            [[CFWSNearAt::CODE, CFWSWithFWS::CODE, DomainLiteral::CODE, TLD::CODE], 'test@  [ 127.0.0.1] '],
             [[AddressLiteral::CODE, TLD::CODE], 'example@[IPv6:2001:0db8:85a3:0000:0000:8a2e:0370:7334]'],
             [[AddressLiteral::CODE, IPV6Deprecated::CODE, TLD::CODE], 'example@[IPv6:2001:0db8:85a3:0000:0000:8a2e:0370::]'],
             [[AddressLiteral::CODE, IPV6MaxGroups::CODE, TLD::CODE], 'example@[IPv6:2001:0db8:85a3:0000:0000:8a2e:0370:7334::]'],

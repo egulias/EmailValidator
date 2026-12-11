@@ -26,6 +26,14 @@ class NoRFCWarningsValidationTest extends TestCase
         $this->assertInstanceOf(RFCWarnings::class, $validation->getError()->reason());
     }
 
+    public function testDomainWithFWSIsInvalidWithoutWarningsAllowed()
+    {
+        $validation = new NoRFCWarningsValidation();
+
+        $this->assertFalse($validation->isValid('test@ iana .com', new EmailLexer()));
+        $this->assertInstanceOf(RFCWarnings::class, $validation->getError()->reason());
+    }
+
     /**
      * @dataProvider getValidEmailsWithoutWarnings
      */
