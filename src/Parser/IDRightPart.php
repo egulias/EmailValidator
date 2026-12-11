@@ -10,6 +10,8 @@ use Egulias\EmailValidator\Result\Reason\ExpectingATEXT;
 
 class IDRightPart extends DomainPart
 {
+    protected bool $allowsFWS = false;
+
     protected function validateTokens(bool $hasComments): Result
     {
         $invalidDomainTokens = [
@@ -19,6 +21,11 @@ class IDRightPart extends DomainPart
             EmailLexer::S_SEMICOLON => true,
             EmailLexer::S_GREATERTHAN => true,
             EmailLexer::S_LOWERTHAN => true,
+            EmailLexer::S_SP => true,
+            EmailLexer::S_HTAB => true,
+            EmailLexer::CRLF => true,
+            EmailLexer::S_CR => true,
+            EmailLexer::S_LF => true,
         ];
 
         if (isset($invalidDomainTokens[$this->lexer->current->type])) {
