@@ -165,6 +165,10 @@ class RFCValidationDomainPartTest extends TestCase
             ['test@a[255.255.255.255]'],
             ['test@example(comment)[255.255.255.255]'],
             ['test@(comment)iana[255.255.255.255]'],
+            ['test@(comment1)iana(comment2)[255.255.255.255]'],
+            ['test@(c1)evil@bar(c2)[127.0.0.1]'],
+            ["test@(c1)\r\nRSET\r\n(c2)[127.0.0.1]"],
+            ['test@(comment)[255.255.255.255]X'],
         ];
     }
 
