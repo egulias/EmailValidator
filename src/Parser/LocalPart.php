@@ -22,6 +22,7 @@ class LocalPart extends PartParser
         EmailLexer::S_LOWERTHAN => EmailLexer::S_LOWERTHAN,
         EmailLexer::S_COLON => EmailLexer::S_COLON,
         EmailLexer::S_SEMICOLON => EmailLexer::S_SEMICOLON,
+        EmailLexer::C_NUL => EmailLexer::C_NUL,
         EmailLexer::INVALID => EmailLexer::INVALID
     ];
 
