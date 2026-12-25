@@ -43,27 +43,27 @@ class DoubleQuote extends PartParser
                 $this->warnings[CFWSWithFWS::CODE] = new CFWSWithFWS();
                 $setSpecialsWarning = false;
             }
-            if ($this->lexer->current->isA(EmailLexer::S_BACKSLASH) && $this->lexer->isNextToken(EmailLexer::S_DQUOTE)) {
-                $this->lexer->moveNext();
+            $isEscaped = false;
+            if ($this->lexer->current->isA(EmailLexer::S_BACKSLASH)) {
+                if ($this->lexer->isNextToken(EmailLexer::S_DQUOTE) || $this->lexer->isNextToken(EmailLexer::S_BACKSLASH)) {
+                    $this->lexer->moveNext();
+                } else {
+                    $isEscaped = true;
+                }
             }
 
             $this->lexer->moveNext();
 
-            if (!$this->escaped() && isset($invalid[$this->lexer->current->type])) {
+            if (!$isEscaped && isset($invalid[$this->lexer->current->type])) {
                 return new InvalidEmail(new ExpectingATEXT("Expecting ATEXT between DQUOTE"), $this->lexer->current->value);
             }
         }
 
-        $prev = $this->lexer->getPrevious();
-
-        if ($prev->isA(EmailLexer::S_BACKSLASH)) {
-            $validQuotedString = $this->checkDQUOTE();
-            if ($validQuotedString->isInvalid()) {
-                return $validQuotedString;
-            }
+        if (!$this->lexer->current->isA(EmailLexer::S_DQUOTE)) {
+            return new InvalidEmail(new UnclosedQuotedString(), $this->lexer->current->value);
         }
 
-        if (!$this->lexer->isNextToken(EmailLexer::S_AT) && !$prev->isA(EmailLexer::S_BACKSLASH)) {
+        if (!$this->lexer->isNextToken(EmailLexer::S_AT)) {
             return new InvalidEmail(new ExpectingATEXT("Expecting ATEXT between DQUOTE"), $this->lexer->current->value);
         }
 
