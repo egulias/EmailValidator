@@ -26,6 +26,7 @@ use Egulias\EmailValidator\Result\Reason\LabelTooLong;
 use Egulias\EmailValidator\Result\Reason\NoDomainPart;
 use Egulias\EmailValidator\Result\Reason\ConsecutiveAt;
 use Egulias\EmailValidator\Result\Reason\ConsecutiveDot;
+use Egulias\EmailValidator\Result\Reason\DomainTooLong;
 use Egulias\EmailValidator\Result\Reason\DomainHyphened;
 use Egulias\EmailValidator\Result\Reason\ExpectingATEXT;
 use Egulias\EmailValidator\Result\Reason\ExpectingDTEXT;
@@ -202,6 +203,8 @@ class RFCValidationDomainPartTest extends TestCase
             [new InvalidEmail(new ExpectingATEXT('Invalid token in domain: ,'), ','), 'example@exam,ple.com'],
             [new InvalidEmail(new ExpectingATEXT("Invalid token in domain: '"), "'"), "test@example.com'"],
             [new InvalidEmail(new LabelTooLong(), "."), sprintf('example@%s.com', str_repeat('ъ', 64))],
+            [new InvalidEmail(new DomainTooLong(), "\u{0300}"), 'example@' . str_repeat("\u{0300}", 254)],
+            [new InvalidEmail(new DomainTooLong(), str_repeat('a', 254)), 'example@' . str_repeat('a', 254)],
             [new InvalidEmail(new LabelTooLong(), "."), sprintf('example@%s.com', str_repeat('a4t', 22))],
             [new InvalidEmail(new LabelTooLong(), ""), sprintf('example@%s', str_repeat('a4t', 22))],
             [new InvalidEmail(new LabelTooLong(), "."), sprintf('example@example.%s.com', str_repeat('a', 64))],
