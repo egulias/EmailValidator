@@ -78,6 +78,7 @@ class RFCValidationDomainPartTest extends TestCase
             ['validipv4@127.0.0.0'],
             ['withhyphen@domain-exam.com'],
             ['valid_long_domain@71846jnrsoj91yfhc18rkbrf90ue3onl8y46js38kae8inz0t1.5a-xdycuau.na49.le.example.com'],
+            [sprintf('example@example.%s.com', str_repeat('a', 63))],
             ['test@(comment)[255.255.255.255]'],
             ['test@((comment))[255.255.255.255]'],
             ['test@(comment1)(comment2)[255.255.255.255]'],
@@ -203,6 +204,7 @@ class RFCValidationDomainPartTest extends TestCase
             [new InvalidEmail(new LabelTooLong(), "."), sprintf('example@%s.com', str_repeat('ъ', 64))],
             [new InvalidEmail(new LabelTooLong(), "."), sprintf('example@%s.com', str_repeat('a4t', 22))],
             [new InvalidEmail(new LabelTooLong(), ""), sprintf('example@%s', str_repeat('a4t', 22))],
+            [new InvalidEmail(new LabelTooLong(), "."), sprintf('example@example.%s.com', str_repeat('a', 64))],
         ];
     }
 
