@@ -167,6 +167,14 @@ class DNSCheckValidation implements EmailValidation
             return false;
         }
 
+        // A "Null MX" record only means that the domain accepts no mail when the domain
+        // has no other MX record (https://tools.ietf.org/html/rfc7505#section-3)
+        $mxRecords = array_filter($dnsRecords, fn ($dnsRecord): bool => ($dnsRecord['type'] ?? null) === 'MX');
+        $nullMxRecords = array_filter($mxRecords, fn ($dnsRecord): bool => $this->isNullMxRecord($dnsRecord));
+        if (count($nullMxRecords) < count($mxRecords)) {
+            $dnsRecords = array_diff_key($dnsRecords, $nullMxRecords);
+        }
+
         // For each DNS record
         foreach ($dnsRecords as $dnsRecord) {
             if (!$this->validateMXRecord($dnsRecord)) {
@@ -199,7 +207,7 @@ class DNSCheckValidation implements EmailValidation
         }
 
         // "Null MX" record indicates the domain accepts no mail (https://tools.ietf.org/html/rfc7505)
-        if (empty($dnsRecord['target']) || $dnsRecord['target'] === '.') {
+        if ($this->isNullMxRecord($dnsRecord)) {
             $this->error = new InvalidEmail(new DomainAcceptsNoMail(), "");
             return false;
         }
@@ -207,5 +215,13 @@ class DNSCheckValidation implements EmailValidation
         $this->mxRecords[] = $dnsRecord;
 
         return true;
+    }
+
+    /**
+     * @param array $dnsRecord Given MX record.
+     */
+    private function isNullMxRecord($dnsRecord): bool
+    {
+        return empty($dnsRecord['target']) || $dnsRecord['target'] === '.';
     }
 }
