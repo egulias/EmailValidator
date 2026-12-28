@@ -48,6 +48,12 @@ class Comment extends PartParser
         $moreTokens = true;
         while ($this->commentStrategy->exitCondition($this->lexer, $this->openedParenthesis) && $moreTokens) {
 
+            if ($this->lexer->current->isA(EmailLexer::S_LF)
+                || $this->lexer->current->isA(EmailLexer::S_CR)
+            ) {
+                return new InvalidEmail(new CRLFX2(), $this->lexer->current->value);
+            }
+
             if ($this->lexer->current->isA(EmailLexer::CRLF)
                 && !$this->lexer->isNextTokenAny(array(EmailLexer::S_SP, EmailLexer::S_HTAB))
             ) {
