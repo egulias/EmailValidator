@@ -7,6 +7,7 @@ use Egulias\EmailValidator\Result\Result;
 use Egulias\EmailValidator\Warning\QuotedPart;
 use Egulias\EmailValidator\Result\InvalidEmail;
 use Egulias\EmailValidator\Parser\CommentStrategy\CommentStrategy;
+use Egulias\EmailValidator\Result\Reason\CRLFX2;
 use Egulias\EmailValidator\Result\Reason\UnclosedComment;
 use Egulias\EmailValidator\Result\Reason\UnOpenedComment;
 use Egulias\EmailValidator\Warning\Comment as WarningComment;
@@ -46,6 +47,18 @@ class Comment extends PartParser
 
         $moreTokens = true;
         while ($this->commentStrategy->exitCondition($this->lexer, $this->openedParenthesis) && $moreTokens) {
+
+            if ($this->lexer->current->isA(EmailLexer::S_LF)
+                || $this->lexer->current->isA(EmailLexer::S_CR)
+            ) {
+                return new InvalidEmail(new CRLFX2(), $this->lexer->current->value);
+            }
+
+            if ($this->lexer->current->isA(EmailLexer::CRLF)
+                && !$this->lexer->isNextTokenAny(array(EmailLexer::S_SP, EmailLexer::S_HTAB))
+            ) {
+                return new InvalidEmail(new CRLFX2(), $this->lexer->current->value);
+            }
 
             if ($this->lexer->isNextToken(EmailLexer::S_OPENPARENTHESIS)) {
                 $this->openedParenthesis++;
