@@ -336,6 +336,7 @@ class DomainPart extends PartParser
                 return new InvalidEmail(new LabelTooLong(), $this->lexer->current->value);
             }
             $this->label = '';
+            return new ValidEmail();
         }
         if ($this->lexer->current->type !== EmailLexer::S_DOT) {
             $this->label .= $this->lexer->current->value;
