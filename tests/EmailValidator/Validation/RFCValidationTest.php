@@ -20,6 +20,7 @@ use Egulias\EmailValidator\Result\Reason\DotAtEnd;
 use Egulias\EmailValidator\Result\Reason\DotAtStart;
 use Egulias\EmailValidator\Result\Reason\ConsecutiveDot;
 use Egulias\EmailValidator\Result\Reason\ExpectingATEXT;
+use Egulias\EmailValidator\Result\Reason\ExpectingCTEXT;
 use Egulias\EmailValidator\Result\Reason\UnclosedComment;
 use Egulias\EmailValidator\Warning\TLD;
 
@@ -64,6 +65,9 @@ class RFCValidationTest extends TestCase
             ['fab\'ien@symfony.com'],
             ['fab\ ien@symfony.com'],
             ['example((example))@fakedfake.co.uk'],
+            ["example(\\\0)@example.com"],
+            ["(\\\0)example@example.com"],
+            ["example@(\\\0)example.com"],
             ['fabien+a@symfony.com'],
             ['exampl=e@example.com'],
             ['инфо@письмо.рф'],
@@ -135,6 +139,12 @@ class RFCValidationTest extends TestCase
         return [
             ["exa\0mple@example.com"],
             ["\0@example.com"],
+            ["example(\0)@example.com"],
+            ["example(comment(\0))@example.com"],
+            ["(\0)example@example.com"],
+            ["example@(\0)example.com"],
+            ["example@example(\0).com"],
+            ["example(\\\\\0)@example.com"],
             ['user  name@example.com'],
             ['user   name@example.com'],
             ['example.@example.co.uk'],
@@ -204,6 +214,7 @@ class RFCValidationTest extends TestCase
             ],
             [new InvalidEmail(new UnOpenedComment(), ')'), 'comment)example@localhost'],
             [new InvalidEmail(new UnOpenedComment(), ')'), 'example(comment))@localhost'],
+            [new InvalidEmail(new ExpectingCTEXT(), "\0"), "example(\0)@localhost"],
             [new InvalidEmail(new AtextAfterCFWS(), "\n"), "exampl\ne@example.co.uk"],
             [new InvalidEmail(new AtextAfterCFWS(), "\t"), "exampl\te@example.co.uk"],
             [new InvalidEmail(new CRNoLF(), "\r"), "exam\rple@example.co.uk"],
