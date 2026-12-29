@@ -164,6 +164,7 @@ class DomainPart extends PartParser
     {
         $tldMissing = true;
         $hasComments = false;
+        $canParseDomainLiteral = true;
         $domain = '';
         do {
             $prev = $this->lexer->getPrevious();
@@ -173,6 +174,7 @@ class DomainPart extends PartParser
                 return $notAllowedChars;
             }
 
+            $isCommentToken = false;
             if (
                 $this->lexer->current->type === EmailLexer::S_OPENPARENTHESIS ||
                 $this->lexer->current->type === EmailLexer::S_CLOSEPARENTHESIS
@@ -184,6 +186,8 @@ class DomainPart extends PartParser
                 if ($commentsResult->isInvalid()) {
                     return $commentsResult;
                 }
+
+                $isCommentToken = $this->lexer->current->type === EmailLexer::S_CLOSEPARENTHESIS;
             }
 
             $dotsResult = $this->checkConsecutiveDots();
@@ -192,6 +196,10 @@ class DomainPart extends PartParser
             }
 
             if ($this->lexer->current->type === EmailLexer::S_OPENBRACKET) {
+                if (!$canParseDomainLiteral) {
+                    return new InvalidEmail(new ExpectingATEXT('OPENBRACKET not after AT'), $this->lexer->current->value);
+                }
+
                 $literalResult = $this->parseDomainLiteral();
 
                 $this->addTLDWarnings($tldMissing);
@@ -210,6 +218,14 @@ class DomainPart extends PartParser
                 return $literalResult;
             }
 
+            if (strlen($domain . $this->lexer->current->value) > self::DOMAIN_MAX_LENGTH) {
+                return new InvalidEmail(new DomainTooLong(), $this->lexer->current->value);
+            }
+
+            if (!$isCommentToken) {
+                $canParseDomainLiteral = false;
+            }
+
             $labelCheck = $this->checkLabelLength();
             if ($labelCheck->isInvalid()) {
                 return $labelCheck;
@@ -221,6 +237,9 @@ class DomainPart extends PartParser
             }
 
             $domain .= $this->lexer->current->value;
+            if (strlen($domain) > self::DOMAIN_MAX_LENGTH) {
+                return new InvalidEmail(new DomainTooLong(), $this->lexer->current->value);
+            }
 
             if ($this->lexer->current->type === EmailLexer::S_DOT && $this->lexer->isNextToken(EmailLexer::GENERIC)) {
                 $tldMissing = false;
@@ -318,17 +337,24 @@ class DomainPart extends PartParser
             }
             $this->label = '';
         }
-        $this->label .= $this->lexer->current->value;
+        if ($this->lexer->current->type !== EmailLexer::S_DOT) {
+            $this->label .= $this->lexer->current->value;
+        }
         return $this->validEmail();
     }
 
 
     private function isLabelTooLong(string $label): bool
     {
+        if (strlen($label) > self::DOMAIN_MAX_LENGTH) {
+            return true;
+        }
+
         if (preg_match('/[^\x00-\x7F]/', $label)) {
             idn_to_ascii($label, IDNA_DEFAULT, INTL_IDNA_VARIANT_UTS46, $idnaInfo);
             /** @psalm-var array{errors: int, ...} $idnaInfo */
-            return (bool) ($idnaInfo['errors'] & IDNA_ERROR_LABEL_TOO_LONG);
+            return isset($idnaInfo['errors'])
+                && (bool) ($idnaInfo['errors'] & IDNA_ERROR_LABEL_TOO_LONG);
         }
         return strlen($label) > self::LABEL_MAX_LENGTH;
     }
