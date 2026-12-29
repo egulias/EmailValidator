@@ -128,6 +128,14 @@ class LocalPart extends PartParser
      */
     private function parseLocalFWS(Token &$lastNonFWS): Result
     {
+        // quoted-pair = "\" (VCHAR / WSP), so a line break can not be escaped
+        if (
+            $this->escaped()
+            && in_array($this->lexer->current->type, [EmailLexer::S_CR, EmailLexer::S_LF, EmailLexer::CRLF], true)
+        ) {
+            return new InvalidEmail(new ExpectingATEXT('Found line break after escaping'), $this->lexer->current->value);
+        }
+
         if (!FoldingWhiteSpace::isFWSType($this->lexer->current->type) || $this->escaped()) {
             $lastNonFWS = $this->lexer->current;
             return $this->validEmail();
