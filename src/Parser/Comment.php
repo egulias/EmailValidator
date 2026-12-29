@@ -8,6 +8,7 @@ use Egulias\EmailValidator\Warning\QuotedPart;
 use Egulias\EmailValidator\Result\InvalidEmail;
 use Egulias\EmailValidator\Parser\CommentStrategy\CommentStrategy;
 use Egulias\EmailValidator\Result\Reason\CRLFX2;
+use Egulias\EmailValidator\Result\Reason\ExpectingCTEXT;
 use Egulias\EmailValidator\Result\Reason\UnclosedComment;
 use Egulias\EmailValidator\Result\Reason\UnOpenedComment;
 use Egulias\EmailValidator\Warning\Comment as WarningComment;
@@ -46,6 +47,7 @@ class Comment extends PartParser
         $this->warnings[WarningComment::CODE] = new WarningComment();
 
         $moreTokens = true;
+        $escaped = false;
         while ($this->commentStrategy->exitCondition($this->lexer, $this->openedParenthesis) && $moreTokens) {
 
             if ($this->lexer->current->isA(EmailLexer::S_LF)
@@ -59,6 +61,12 @@ class Comment extends PartParser
             ) {
                 return new InvalidEmail(new CRLFX2(), $this->lexer->current->value);
             }
+
+            //NUL is not CTEXT, it is only allowed as a quoted-pair
+            if ($this->lexer->current->isA(EmailLexer::C_NUL) && !$escaped) {
+                return new InvalidEmail(new ExpectingCTEXT(), $this->lexer->current->value);
+            }
+            $escaped = !$escaped && $this->lexer->current->isA(EmailLexer::S_BACKSLASH);
 
             if ($this->lexer->isNextToken(EmailLexer::S_OPENPARENTHESIS)) {
                 $this->openedParenthesis++;
