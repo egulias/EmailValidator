@@ -25,6 +25,7 @@ class MessageIDValidationTest extends TestCase
             ['a@b.c+&%$.d'],
             ['a.b+&%$.c@d'],
             ['a@ä'],
+            ['a@b—c'],
         ];
     }
 
