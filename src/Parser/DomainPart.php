@@ -47,6 +47,13 @@ class DomainPart extends PartParser
     ];
 
     /**
+     * Punctuation outside US-ASCII that a domain name can't contain. The exceptions are:
+     * - the characters IDNA2008 allows (https://www.rfc-editor.org/rfc/rfc5892): U+00B7, U+05F3, U+05F4, U+0F0B, U+30FB
+     * - the variants IDNA maps to those, "." or "-": U+0387, U+0F0C, U+3002, U+FE63, U+FF0D, U+FF0E, U+FF61, U+FF65
+     */
+    private const INVALID_PUNCTUATION_REGEX = '/[^\P{P}\x00-\x7F\x{B7}\x{387}\x{5F3}\x{5F4}\x{F0B}\x{F0C}\x{30FB}\x{3002}\x{FE63}\x{FF0D}\x{FF0E}\x{FF61}\x{FF65}]/u';
+
+    /**
      * @var string
      */
     protected $domainPart = '';
@@ -322,7 +329,10 @@ class DomainPart extends PartParser
     {
         $validDomainTokens = $hasComments ? self::VALID_DOMAIN_TOKENS_WITH_COMMENTS : self::VALID_DOMAIN_TOKENS;
 
-        if (!isset($validDomainTokens[$this->lexer->current->type])) {
+        if (
+            !isset($validDomainTokens[$this->lexer->current->type])
+            || preg_match(self::INVALID_PUNCTUATION_REGEX, $this->lexer->current->value) === 1
+        ) {
             return new InvalidEmail(new ExpectingATEXT('Invalid token in domain: ' . $this->lexer->current->value), $this->lexer->current->value);
         }
 
