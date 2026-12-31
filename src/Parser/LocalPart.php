@@ -40,6 +40,13 @@ class LocalPart extends PartParser
         $lastNonFWS = $this->lexer->getPrevious();
 
         while ($this->lexer->current->type !== EmailLexer::S_AT && $this->lexer->current->type !== EmailLexer::S_EMPTY) {
+            // Fast path: a plain atom passes every check below unchanged
+            if ($this->lexer->current->type === EmailLexer::GENERIC) {
+                $lastNonFWS = $this->lexer->current;
+                $this->lexer->moveNext();
+                continue;
+            }
+
             if ($this->hasDotAtStart($lastNonFWS)) {
                 return new InvalidEmail(new DotAtStart(), $this->lexer->current->value);
             }
