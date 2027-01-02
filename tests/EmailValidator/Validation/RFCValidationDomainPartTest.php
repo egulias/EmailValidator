@@ -193,6 +193,7 @@ class RFCValidationDomainPartTest extends TestCase
             [new InvalidEmail(new ConsecutiveDot(), '.'), 'example@example..co.uk'],
             [new InvalidEmail(new DotAtStart(), '.'), 'example@.localhost'],
             [new InvalidEmail(new DomainHyphened('After AT'), '-'), 'example@-localhost'],
+            [new InvalidEmail(new DomainHyphened('Hypen found at the start of a domain label'), '-'), 'foo@bar.-baz.com'],
             [new InvalidEmail(new DotAtEnd(), ''), 'example@localhost.'],
             [new InvalidEmail(new UnOpenedComment(), ')'), 'example@comment)localhost'],
             [new InvalidEmail(new UnOpenedComment(), ')'), 'example@localhost(comment))'],

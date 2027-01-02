@@ -56,8 +56,11 @@ class DomainPart extends PartParser
      */
     protected $label = '';
 
+    private bool $isLabelStart = true;
+
     public function parse(): Result
     {
+        $this->isLabelStart = true;
         $this->lexer->clearRecorded();
         $this->lexer->startRecording();
 
@@ -249,6 +252,16 @@ class DomainPart extends PartParser
             if ($exceptionsResult->isInvalid()) {
                 return $exceptionsResult;
             }
+
+            if ($this->lexer->current->type === EmailLexer::S_DOT) {
+                $this->isLabelStart = true;
+            } elseif (
+                $this->lexer->current->type === EmailLexer::GENERIC
+                || $this->lexer->current->type === EmailLexer::S_HYPHEN
+            ) {
+                $this->isLabelStart = false;
+            }
+
             $this->lexer->moveNext();
         } while ($this->lexer->current->type !== EmailLexer::S_EMPTY);
 
@@ -306,6 +319,10 @@ class DomainPart extends PartParser
 
         if ($this->lexer->current->type === EmailLexer::S_HYPHEN && $this->lexer->isNextToken(EmailLexer::S_DOT)) {
             return new InvalidEmail(new DomainHyphened('Hypen found near DOT'), $this->lexer->current->value);
+        }
+
+        if ($this->lexer->current->type === EmailLexer::S_HYPHEN && $this->isLabelStart) {
+            return new InvalidEmail(new DomainHyphened('Hypen found at the start of a domain label'), $this->lexer->current->value);
         }
 
         if (
